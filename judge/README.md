@@ -31,6 +31,20 @@ wrangler secret put TYPESAFE_API_KEY
 wrangler secret put JUDGE_RECORD    < judge/.record.json
 ```
 
+Cloudflare text secrets cap at 5.1 kB. While the record fits, the single
+`JUDGE_RECORD` above works everywhere. Once it outgrows the cap, split it
+into 4.5 kB slices and push the parts instead — `state.mjs` concatenates
+`JUDGE_RECORD_1..9` when the single secret is absent (delete the stale
+single first: it shadows the parts):
+
+```sh
+node -e 'const fs=require("fs");const s=fs.readFileSync("judge/.record.json","utf8");for(let i=0;i<s.length;i+=4500)fs.writeFileSync(`/tmp/part${i/4500+1}`,s.slice(i,i+4500))'
+for i in 1 2 3; do wrangler secret put JUDGE_RECORD_$i < /tmp/part$i; done
+```
+
+GitHub keeps the single `JUDGE_RECORD` secret (48 kB limit); only the Worker
+needs the split.
+
 A visitor's click reads the committed file. The whole twelve-role set costs
 about $0.0008, once, and then nothing.
 
